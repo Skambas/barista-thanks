@@ -30,13 +30,15 @@
   - Новорічний вайб (`src/festive.js`, `src/festive.css`) — легкий Canvas-сніг і верхня гірлянда без кнопок-перемикачів, які перекривають текст.
   - Процедурні Web Audio звуки (`src/audio.js`) під кожну міні-гру.
 
-## Що залишилось (Етап 5 — фінальна оптимізація та Docker)
+- **Етап 5 (фінальна оптимізація, залежності, Docker і документація):**
+  - Оптимізовано `src/assets/logo.png` без втрати якості (indexed PNG із точним alpha-каналом, видалено `caBX`): `52 387 B` → `14 400 B` (−72.5%).
+  - Оновлено мінорні/патч-залежності (`@fastify/rate-limit`, `@fastify/static`, `@fontsource/caveat`, `@fontsource/lora`, `fastify`, `grammy`, `eslint`, `globals`, `prettier`, `vite`, `vite-plugin-compression2`, `vitest`) та усунено всі 8 вразливостей (`npm audit`: `0 vulnerabilities`, зокрема 2 критичні у `vite` і `cross-spawn`). У `Dockerfile` залишено `node:22-alpine` LTS.
+  - Підтягнуто `.dockerignore` (виключено `PLAN.md`) і LF-переноси в `Dockerfile`, пройдено повний smoke-тест продакшен-сервера (`/healthz`, `/`, CSP/security headers, `/api/phrases`, `POST /api/event`, `/assets/logo-*.png`) та повну multi-stage Docker-збірку (`node:22-alpine`).
+  - Оновлено `README.md`: описано 4 міні-гри, процедурний звук, святковий декор, лайки/колекцію, нові команди бота (`/list` з інлайн-кнопками, `/pin`, `/unpin`, `/stats`, `/top`, `/backup`), безпеку `POST /api/event`, структуру проєкту та поради для Windows.
 
-1. Стиснути `src/assets/logo.png` (зараз ~52 КБ).
-2. Перевірити та оновити мінорні/патч-залежності (`fastify`, `@fastify/static`, `eslint`, `vite`, `vitest`) і прогнати `npm audit`; залишити Node 22 LTS у `Dockerfile`.
-3. Перевірити `Dockerfile` та продакшен-збірку (`npm run build && npm start` або Docker build).
-4. Оновити `README.md` (опис 4 міні-ігор і нових команд бота `/stats`, `/top`, `/pin`, `/unpin`, `/backup`).
-5. Запушити зміни на GitHub після фінальної перевірки та підтвердження користувача.
+## Готово до публікації
+
+Усі 5 етапів завершено й перевірено локально на гілці `main` (без `git push`). Залишилось підтвердити `git push` на GitHub, коли будеш готовий до релізу.
 
 ## Локальний запуск (Windows)
 
