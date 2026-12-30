@@ -1,142 +1,188 @@
 import { describe, it, expect } from 'vitest';
 import {
   CUP,
-  MAX_EDGE,
-  MAX_POLYS,
-  MAX_R,
-  MAX_VERTS,
-  MIN_PULL_FINISH_FILL,
-  applyDrop,
-  applyTine,
+  CUP_UV_RADIUS,
+  FIXED_DT,
   clampToCup,
-  createCirclePoly,
+  computePourImpulse,
+  createFluidGrid,
   createLatteSession,
   isInsideCup,
-  subdividePoly,
+  svgToUv,
 } from '../src/games/latte-logic.js';
 
 function distFromCenter(x, y) {
   return Math.hypot(x - CUP.cx, y - CUP.cy);
 }
 
-describe('геометрія мармурування', () => {
-  it('createCirclePoly і clampToCup тримають усі вершини всередині чашки', () => {
-    const pts = createCirclePoly(CUP.cx, CUP.cy, 20);
-    expect(pts.length).toBeGreaterThanOrEqual(64);
-    for (let i = 0; i < pts.length; i += 2) {
-      expect(isInsideCup(pts[i], pts[i + 1])).toBe(true);
-      expect(distFromCenter(pts[i], pts[i + 1])).toBeLessThanOrEqual(MAX_R + 1e-6);
-    }
-    const [cx, cy] = clampToCup(CUP.cx + 200, CUP.cy, 1.5);
-    expect(distFromCenter(cx, cy)).toBeCloseTo(CUP.r - 1.5, 5);
-  });
+function luma(rgb) {
+  return rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
+}
 
-  it('subdividePoly ділить довгі ребра й не перевищує MAX_VERTS', () => {
-    const square = [90, 90, 120, 90, 120, 120, 90, 120];
-    const sub = subdividePoly(square, MAX_EDGE, MAX_VERTS);
-    expect(sub.length).toBeGreaterThan(square.length);
-    expect(sub.length / 2).toBeLessThanOrEqual(MAX_VERTS);
-  });
-});
+describe('геометрія та UV-координати чашки', () => {
+  it('isInsideCup, clampToCup і svgToUv працюють узгоджено', () => {
+    expect(isInsideCup(CUP.cx, CUP.cy)).toBe(true);
+    expect(isInsideCup(CUP.cx + CUP.r + 5, CUP.cy)).toBe(false);
 
-describe('applyDrop і applyTine', () => {
-  it('applyDrop радіально розштовхує існуючу пінку й обмежує MAX_POLYS', () => {
-    const polys = [];
-    applyDrop(polys, CUP.cx, CUP.cy, 12);
-    expect(polys).toHaveLength(1);
-    const beforeR = Math.hypot(polys[0].pts[0] - CUP.cx, polys[0].pts[1] - CUP.cy);
+    const [cx, cy] = clampToCup(CUP.cx + 200, CUP.cy, 2);
+    expect(distFromCenter(cx, cy)).toBeCloseTo(CUP.r - 2, 5);
 
-    applyDrop(polys, CUP.cx, CUP.cy, 10);
-    expect(polys).toHaveLength(2);
-    const afterR = Math.hypot(polys[0].pts[0] - CUP.cx, polys[0].pts[1] - CUP.cy);
-    expect(afterR).toBeGreaterThan(beforeR);
+    const [u0, v0] = svgToUv(CUP.cx, CUP.cy);
+    expect(u0).toBeCloseTo(0.5, 5);
+    expect(v0).toBeCloseTo(0.5, 5);
 
-    for (let i = 0; i < MAX_POLYS + 10; i++) {
-      applyDrop(polys, CUP.cx, CUP.cy, 6);
-    }
-    expect(polys).toHaveLength(MAX_POLYS);
-  });
-
-  it('applyTine тягне найближчі вершини за вектором і залишає далекі майже нерухомими', () => {
-    const polys = [
-      { pts: createCirclePoly(CUP.cx, CUP.cy, 12), tone: 'milk' },
-      { pts: createCirclePoly(CUP.cx - 42, CUP.cy - 34, 5), tone: 'milk' },
-    ];
-    const nearYBefore = polys[0].pts[1];
-    const farYBefore = polys[1].pts[1];
-
-    applyTine(polys, CUP.cx, CUP.cy - 10, CUP.cx, CUP.cy + 14, { width: 14, strength: 1.2 });
-    const nearYAfter = polys[0].pts[1];
-    const farYAfter = polys[1].pts[1];
-
-    expect(nearYAfter - nearYBefore).toBeGreaterThan(10);
-    expect(Math.abs(farYAfter - farYBefore)).toBeLessThan(0.5);
+    const [uR, vT] = svgToUv(CUP.cx + CUP.r, CUP.cy - CUP.r);
+    expect(uR).toBeCloseTo(0.5 + CUP_UV_RADIUS, 5);
+    expect(vT).toBeCloseTo(0.5 - CUP_UV_RADIUS, 5);
   });
 });
 
-describe('createLatteSession (PourLatte: низький і високий влив)', () => {
+describe('computePourImpulse', () => {
+  it('низький влив дає додатне радіальне розтікання, потік уперед і світлу мікропінку', () => {
+    const imp = computePourImpulse({ mode: 'low', u: 0.5, v: 0.56, vx: 0, vy: 0 });
+    expect(imp.radialQ).toBeGreaterThan(0);
+    expect(imp.fy).toBeLessThan(0);
+    expect(luma(imp.dyeColor)).toBeGreaterThan(0.9);
+  });
+
+  it('високий влив поєднує мʼяке розтікання зверху, вузьку протяжку й делікатне змішування креми', () => {
+    const lowImp = computePourImpulse({ mode: 'low', u: 0.5, v: 0.35, vx: 0, vy: 0.8 });
+    const imp = computePourImpulse({ mode: 'high', u: 0.5, v: 0.35, vx: 0, vy: 0.8 });
+    expect(imp.radialQ).toBeGreaterThan(0);
+    expect(imp.radialQ).toBeLessThan(lowImp.radialQ);
+    expect(imp.pullVy).toBeGreaterThan(0.4);
+    expect(imp.pullSigma).toBeLessThanOrEqual(0.035);
+    expect(imp.dyeAlpha).toBeGreaterThan(0);
+    expect(imp.dyeAlpha).toBeLessThan(0.08);
+  });
+});
+
+describe('createFluidGrid (2D Навʼє–Стокс)', () => {
+  it('низький влив фізично розтікається уперед по чашці, тримає стінки й має інерцію', () => {
+    const grid = createFluidGrid(48);
+    const farBefore = luma(grid.sampleRgb(0.5, 0.38));
+    const sideBefore = luma(grid.sampleRgb(0.4, 0.52));
+
+    const imp = computePourImpulse({ mode: 'low', u: 0.5, v: 0.56, vx: 0, vy: 0 });
+    for (let i = 0; i < 75; i++) {
+      grid.step(FIXED_DT, imp);
+    }
+
+    const farAfter = luma(grid.sampleRgb(0.5, 0.38));
+    const sideAfter = luma(grid.sampleRgb(0.4, 0.52));
+    expect(farAfter).toBeGreaterThan(farBefore + 0.1);
+    expect(sideAfter).toBeGreaterThan(sideBefore + 0.02);
+
+    // Поза маскою чашки швидкість завжди нульова
+    for (let idx = 0; idx < grid.mask.length; idx++) {
+      if (!grid.mask[idx]) {
+        expect(grid.u[idx]).toBe(0);
+        expect(grid.v[idx]).toBe(0);
+      }
+    }
+
+    // Інерція: після зупинки вливу рідина продовжує рухатись і поступово заспокоюється
+    const energyAtStop = grid.getEnergy();
+    expect(energyAtStop).toBeGreaterThan(0.0005);
+    grid.step(FIXED_DT, null);
+    expect(grid.getEnergy()).toBeGreaterThan(energyAtStop * 0.5);
+    for (let i = 0; i < 90; i++) grid.step(FIXED_DT, null);
+    expect(grid.getEnergy()).toBeLessThan(energyAtStop * 0.25);
+  });
+
+  it('високий влив рухає рідину зверху й витягує вузький рівний шип із краю пінки', () => {
+    // Стаціонарний високий влив справді створює рух рідини в чашці
+    const stillGrid = createFluidGrid(48);
+    const stillImp = computePourImpulse({ mode: 'high', u: 0.5, v: 0.5, vx: 0, vy: 0 });
+    for (let i = 0; i < 20; i++) stillGrid.step(FIXED_DT, stillImp);
+    expect(stillGrid.getEnergy()).toBeGreaterThan(0.00005);
+
+    const grid = createFluidGrid(48);
+    const pourImp = computePourImpulse({ mode: 'low', u: 0.5, v: 0.48, vx: 0, vy: 0 });
+    for (let i = 0; i < 65; i++) grid.step(FIXED_DT, pourImp);
+
+    const avgLuma = () => {
+      let sum = 0;
+      let count = 0;
+      for (let j = 6; j < 42; j += 2) {
+        for (let i = 6; i < 42; i += 2) {
+          sum += luma(grid.sampleRgb((i + 0.5) / 48, (j + 0.5) / 48));
+          count++;
+        }
+      }
+      return sum / count;
+    };
+
+    const avgBefore = avgLuma();
+    const tailCenterBefore = luma(grid.sampleRgb(0.5, 0.68));
+
+    // Плавна протяжка від нижнього краю плями вниз у режимі високого вливу
+    for (let i = 0; i < 24; i++) {
+      const v = 0.56 + (i / 23) * 0.18;
+      const pullImp = computePourImpulse({ mode: 'high', u: 0.5, v, vx: 0, vy: 0.55 });
+      grid.step(FIXED_DT, pullImp);
+    }
+
+    const avgAfter = avgLuma();
+    const tailCenterAfter = luma(grid.sampleRgb(0.5, 0.68));
+    const leftFlankAfter = luma(grid.sampleRgb(0.42, 0.68));
+    const rightFlankAfter = luma(grid.sampleRgb(0.58, 0.68));
+
+    expect(avgAfter).toBeLessThanOrEqual(avgBefore + 0.02);
+    expect(avgAfter).toBeGreaterThanOrEqual(avgBefore - 0.03);
+    expect(tailCenterAfter).toBeGreaterThan(tailCenterBefore + 0.1);
+    expect(tailCenterAfter).toBeGreaterThan(leftFlankAfter + 0.12);
+    expect(tailCenterAfter).toBeGreaterThan(rightFlankAfter + 0.12);
+  });
+});
+
+describe('createLatteSession (вільне малювання з кнопкою готово)', () => {
   it('ігнорує старт поза чашкою', () => {
-    const s = createLatteSession();
+    const s = createLatteSession({ useCpuFluid: false });
     expect(s.startPour(0, 0)).toBe(false);
-    expect(s.snapshot().polyCount).toBe(0);
+    expect(s.snapshot().hasPoured).toBe(false);
   });
 
-  it('низький влив додає білі шари пінки й поступово наповнює чашку', () => {
-    const s = createLatteSession();
-    expect(s.startPour(CUP.cx, CUP.cy)).toBe(true);
-    expect(s.snapshot().pourMode).toBe('low');
-    for (let i = 0; i < 30; i++) s.holdPour(0.05);
-    const snap = s.snapshot();
-    expect(snap.polyCount).toBeGreaterThan(5);
-    expect(snap.fill).toBeGreaterThan(0.25);
-  });
-
-  it('високий влив не додає білих плям, підсвітлює основу, деформує пінку й завершує після протяжки', () => {
-    const s = createLatteSession();
+  it('дозволяє лити вільно без автозупинки навіть після FILL_SECONDS', () => {
+    const s = createLatteSession({ useCpuFluid: false });
+    expect(s.outcome()).toBe('low');
     s.startPour(CUP.cx, CUP.cy);
-    for (let i = 0; i < 50; i++) s.holdPour(0.05);
-    expect(s.snapshot().fill).toBeGreaterThanOrEqual(MIN_PULL_FINISH_FILL);
-    const countBefore = s.snapshot().polyCount;
-    const fusionBefore = s.snapshot().fusion;
-    const sampleYBefore = s.getPolys()[0].pts[1];
-
-    s.endPour();
-    s.setPourMode('high');
-    s.startPour(CUP.cx, CUP.cy - 30);
-    for (let i = 1; i <= 10; i++) {
-      s.movePour(CUP.cx, CUP.cy - 30 + i * 7, 0.03);
+    let lastImpulse = null;
+    for (let i = 0; i < 700; i++) {
+      lastImpulse = s.step(FIXED_DT).impulse;
     }
-    const after = s.snapshot();
-    expect(after.polyCount).toBe(countBefore);
-    expect(after.fusion).toBeGreaterThan(fusionBefore);
-    expect(s.getPolys()[0].pts[1]).not.toBeCloseTo(sampleYBefore, 2);
-
-    const endRes = s.endPour();
-    expect(endRes.finishAfterPull).toBe(true);
-  });
-
-  it('клавіатурне advanceAuto ллє пінку низько, потім протягує високо до complete', () => {
-    const s = createLatteSession();
-    let snap = s.snapshot();
-    let sawHigh = false;
-    for (let i = 0; i < 140; i++) {
-      snap = s.advanceAuto(0.05);
-      if (snap.pourMode === 'high') sawHigh = true;
-    }
-    expect(sawHigh).toBe(true);
-    expect(snap.complete).toBe(true);
-    expect(snap.polyCount).toBeGreaterThan(3);
+    expect(lastImpulse).not.toBeNull();
+    expect(s.snapshot().hasPoured).toBe(true);
+    expect(s.snapshot().lowPoured).toBe(true);
     expect(s.outcome()).toBe('perfect');
   });
 
-  it('reset повністю очищає чашку й повертає низький влив', () => {
-    const s = createLatteSession();
+  it('клавіатурне advanceAuto проходить фазу низького вливу й високої протяжки до autoComplete', () => {
+    const s = createLatteSession({ useCpuFluid: false });
+    let sawHigh = false;
+    let snap = s.snapshot();
+    for (let i = 0; i < 700; i++) {
+      const res = s.advanceAuto(FIXED_DT);
+      snap = res.snapshot;
+      if (snap.pourMode === 'high') sawHigh = true;
+      if (snap.autoComplete) break;
+    }
+    expect(sawHigh).toBe(true);
+    expect(snap.autoComplete).toBe(true);
+    expect(snap.hasPoured).toBe(true);
+    expect(s.outcome()).toBe('perfect');
+  });
+
+  it('reset повністю скидає стан і повертає низький влив', () => {
+    const s = createLatteSession({ useCpuFluid: false });
     s.startPour(CUP.cx, CUP.cy);
+    s.step(FIXED_DT);
     s.setPourMode('high');
     const fresh = s.reset();
     expect(fresh.fill).toBe(0);
-    expect(fresh.fusion).toBe(0);
-    expect(fresh.polyCount).toBe(0);
+    expect(fresh.hasPoured).toBe(false);
+    expect(fresh.lowPoured).toBe(false);
     expect(fresh.pourMode).toBe('low');
+    expect(s.outcome()).toBe('low');
   });
 });

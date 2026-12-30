@@ -274,6 +274,9 @@ button:disabled:active {
 }
 
 /* Латте-арт (Canvas з фізикою рідини + SVG-рамка) */
+#latte-stage {
+  width: min(380px, 92vw, 56dvh);
+}
 .latte-wrap {
   position: relative;
   width: 100%;
@@ -290,9 +293,6 @@ button:disabled:active {
 .latte-canvas {
   pointer-events: none;
 }
-.latte-ring {
-  transition: stroke-dashoffset 0.12s linear;
-}
 .latte-steam path {
   opacity: 0;
   transform-box: fill-box;
@@ -302,21 +302,34 @@ button:disabled:active {
 .latte-steam path:nth-child(2) {
   animation-delay: -1.4s;
 }
-.latte-pour-btn {
+.latte-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.latte-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-top: 10px;
-  min-height: 40px;
-  padding: 0 18px;
+  min-height: 34px;
   border-radius: 999px;
   background: rgba(241, 232, 214, 0.16);
   color: var(--paper);
-  font-size: 14px;
-  border: 1.5px solid rgba(241, 232, 214, 0.45);
+  font-size: 13px;
+  line-height: 1;
+  border: 1.5px solid rgba(241, 232, 214, 0.42);
+  transition:
+    background 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease;
 }
-.latte-pour-btn:hover {
-  background: rgba(241, 232, 214, 0.24);
+.latte-btn:hover {
+  background: rgba(241, 232, 214, 0.25);
+}
+.latte-pour-btn {
+  padding: 0 12px;
 }
 .latte-pour-btn.is-high {
   background: var(--accent);
@@ -325,6 +338,21 @@ button:disabled:active {
   font-weight: 600;
 }
 .latte-pour-btn.is-high:hover {
+  background: var(--accent-hover);
+}
+.latte-icon-btn,
+.latte-done-btn {
+  width: 34px;
+  padding: 0;
+  font-size: 15px;
+}
+.latte-done-btn.is-ready {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+  font-weight: 700;
+}
+.latte-done-btn.is-ready:hover {
   background: var(--accent-hover);
 }
 
@@ -800,6 +828,9 @@ button:disabled:active {
     grid-area: stage;
     width: min(200px, 62dvh);
   }
+  #latte-stage {
+    width: min(270px, 76dvh);
+  }
 
   #result {
     display: grid;
@@ -836,7 +867,7 @@ button:disabled:active {
     opacity: 0.45;
   }
   #puddle,
-  .latte-ring,
+  .latte-btn,
   .pressure-sweet-glow,
   .grind-mound,
   .grind-bean,

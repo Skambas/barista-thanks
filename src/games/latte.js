@@ -1,11 +1,11 @@
-import { CUP, LATTE_MESSAGES, LATTE_TEXT, createLatteSession } from './latte-logic.js';
+import { CUP, FIXED_DT, LATTE_MESSAGES, LATTE_TEXT, VIEW_SIZE, createLatteSession } from './latte-logic.js';
+import { createLatteGlRenderer } from './latte-gl.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const VIEW_SIZE = 220;
-const RING_R = 86;
-const RING_CIRC = 2 * Math.PI * RING_R;
-const FINISH_DELAY_MS = 1100;
-const HOLD_IDLE_MS = 28;
+const FINISH_DELAY_MS = 1150;
+const COAST_SECONDS = 1.5;
+const CPU_GRID_SIZE = 120;
+const MAX_SUBSTEPS = 2;
 const HAPTICS = { start: 8, toggle: 10, perfect: 30, low: 20 };
 
 function vibrate(pattern) {
@@ -38,8 +38,8 @@ function buildFrameSvg() {
     'stroke-linecap': 'round',
   });
   steam.append(
-    el('path', { d: 'M88 30 q-5 -7 0 -14 t0 -12' }),
-    el('path', { d: 'M118 28 q5 -7 0 -14 t0 -12' }),
+    el('path', { d: 'M86 14 q-4 -5 0 -10 t0 -8' }),
+    el('path', { d: 'M114 13 q4 -5 0 -10 t0 -8' }),
   );
   svg.append(steam);
 
@@ -48,33 +48,17 @@ function buildFrameSvg() {
     el('circle', {
       cx: CUP.cx,
       cy: CUP.cy,
-      r: 96,
+      r: 100,
       fill: 'rgba(241,232,214,0.14)',
       stroke: 'rgba(241,232,214,0.35)',
       'stroke-width': 2,
     }),
   );
 
-  // Золоте кільце заповнення чашки
-  const ring = el('circle', {
-    class: 'latte-ring',
-    cx: CUP.cx,
-    cy: CUP.cy,
-    r: RING_R,
-    fill: 'none',
-    stroke: '#f2b84b',
-    'stroke-width': 4,
-    'stroke-linecap': 'round',
-    'stroke-dasharray': RING_CIRC.toFixed(2),
-    'stroke-dashoffset': RING_CIRC.toFixed(2),
-    transform: `rotate(-90 ${CUP.cx} ${CUP.cy})`,
-  });
-  svg.append(ring);
-
   // Ручка чашки
   svg.append(
     el('path', {
-      d: `M${CUP.cx + 71} ${CUP.cy - 14} C${CUP.cx + 101} ${CUP.cy - 16} ${CUP.cx + 101} ${CUP.cy + 16} ${CUP.cx + 71} ${CUP.cy + 14}`,
+      d: `M${CUP.cx + 86} ${CUP.cy - 14} C${CUP.cx + 112} ${CUP.cy - 16} ${CUP.cx + 112} ${CUP.cy + 16} ${CUP.cx + 86} ${CUP.cy + 14}`,
       fill: 'none',
       stroke: '#f1e8d6',
       'stroke-width': 10,
@@ -87,7 +71,7 @@ function buildFrameSvg() {
     el('circle', {
       cx: CUP.cx,
       cy: CUP.cy,
-      r: 71,
+      r: 86,
       fill: 'none',
       stroke: '#f1e8d6',
       'stroke-width': 10,
@@ -102,64 +86,7 @@ function buildFrameSvg() {
     }),
   );
 
-  return { svg, ring };
-}
-
-/** Плавний замкнений сплайн через середні точки ребер. */
-function traceSmoothClosedPoly(ctx, pts) {
-  const len = pts.length;
-  if (len < 6) return;
-  const lastX = pts[len - 2];
-  const lastY = pts[len - 1];
-  const firstX = pts[0];
-  const firstY = pts[1];
-  ctx.beginPath();
-  ctx.moveTo((lastX + firstX) * 0.5, (lastY + firstY) * 0.5);
-  for (let i = 0; i < len; i += 2) {
-    const x = pts[i];
-    const y = pts[i + 1];
-    const ni = (i + 2) % len;
-    const mx = (x + pts[ni]) * 0.5;
-    const my = (y + pts[ni + 1]) * 0.5;
-    ctx.quadraticCurveTo(x, y, mx, my);
-  }
-  ctx.closePath();
-}
-
-function drawCrema(ctx, fusion) {
-  const f = Math.max(0, Math.min(1, fusion));
-  const c0r = Math.round(156 + f * 32);
-  const c0g = Math.round(106 + f * 34);
-  const c0b = Math.round(66 + f * 28);
-  const c1r = Math.round(109 + f * 32);
-  const c1g = Math.round(67 + f * 30);
-  const c1b = Math.round(40 + f * 24);
-  const c2r = Math.round(62 + f * 24);
-  const c2g = Math.round(33 + f * 20);
-  const c2b = Math.round(16 + f * 14);
-
-  const g = ctx.createRadialGradient(CUP.cx - 8, CUP.cy - 10, 4, CUP.cx, CUP.cy, CUP.r);
-  g.addColorStop(0, `rgb(${c0r}, ${c0g}, ${c0b})`);
-  g.addColorStop(0.6, `rgb(${c1r}, ${c1g}, ${c1b})`);
-  g.addColorStop(1, `rgb(${c2r}, ${c2g}, ${c2b})`);
-  ctx.fillStyle = g;
-  ctx.fillRect(CUP.cx - CUP.r, CUP.cy - CUP.r, CUP.r * 2, CUP.r * 2);
-}
-
-function drawDepthOverlay(ctx) {
-  // Об’ємна тінь біля внутрішнього бортика чашки
-  const edge = ctx.createRadialGradient(CUP.cx, CUP.cy, CUP.r * 0.68, CUP.cx, CUP.cy, CUP.r);
-  edge.addColorStop(0, 'rgba(38, 18, 8, 0)');
-  edge.addColorStop(1, 'rgba(32, 15, 6, 0.42)');
-  ctx.fillStyle = edge;
-  ctx.fillRect(CUP.cx - CUP.r, CUP.cy - CUP.r, CUP.r * 2, CUP.r * 2);
-
-  // М’який теплий відблиск на поверхні рідини
-  const sheen = ctx.createRadialGradient(CUP.cx - 22, CUP.cy - 22, 2, CUP.cx - 18, CUP.cy - 18, 36);
-  sheen.addColorStop(0, 'rgba(255, 238, 214, 0.16)');
-  sheen.addColorStop(1, 'rgba(255, 238, 214, 0)');
-  ctx.fillStyle = sheen;
-  ctx.fillRect(CUP.cx - CUP.r, CUP.cy - CUP.r, CUP.r * 2, CUP.r * 2);
+  return svg;
 }
 
 export function createLatteGame({ stage, hint, audio, onFinish }) {
@@ -169,35 +96,94 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
   const wrap = document.createElement('div');
   wrap.className = 'latte-wrap';
 
-  const canvas = document.createElement('canvas');
+  let canvas = document.createElement('canvas');
   canvas.className = 'latte-canvas';
   canvas.setAttribute('aria-hidden', 'true');
+
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const displaySize = Math.round(VIEW_SIZE * dpr);
+  const displaySize = Math.min(1024, Math.round(480 * dpr));
   canvas.width = displaySize;
   canvas.height = displaySize;
-  const ctx = canvas.getContext('2d');
 
-  const ui = buildFrameSvg();
-  wrap.append(canvas, ui.svg);
+  const cupSvg = buildFrameSvg();
+  wrap.append(canvas, cupSvg);
 
-  // Єдина проста кнопка: низький влив (малювання пінкою) ↔ високий влив (протяжка)
+  // Компактна панель керування: висота вливу, нова чашка, готово
+  const controls = document.createElement('div');
+  controls.className = 'latte-controls';
+
   const pourBtn = document.createElement('button');
-  pourBtn.className = 'latte-pour-btn';
+  pourBtn.className = 'latte-btn latte-pour-btn';
   pourBtn.type = 'button';
   pourBtn.setAttribute('aria-pressed', 'false');
-  pourBtn.textContent = '⬇️ Низький влив';
+  pourBtn.setAttribute('aria-label', 'Висота вливу: низький');
+  pourBtn.textContent = '⬇️ Низький';
 
-  stage.replaceChildren(wrap, pourBtn);
+  const resetBtn = document.createElement('button');
+  resetBtn.className = 'latte-btn latte-icon-btn';
+  resetBtn.type = 'button';
+  resetBtn.setAttribute('aria-label', 'Нова чашка');
+  resetBtn.title = 'Нова чашка';
+  resetBtn.textContent = '↺';
 
-  const session = createLatteSession();
+  const doneBtn = document.createElement('button');
+  doneBtn.className = 'latte-btn latte-done-btn';
+  doneBtn.type = 'button';
+  doneBtn.setAttribute('aria-label', 'Готово');
+  doneBtn.title = 'Готово';
+  doneBtn.textContent = '✓';
+
+  controls.append(pourBtn, resetBtn, doneBtn);
+  stage.replaceChildren(wrap, controls);
+
+  let ctx2d = null;
+  let offCanvas = null;
+  let offCtx = null;
+  let imgData = null;
+  let glRenderer = null;
+  let session = null;
+
+  function setupCpuFallback() {
+    glRenderer = null;
+    const freshCanvas = document.createElement('canvas');
+    freshCanvas.className = 'latte-canvas';
+    freshCanvas.setAttribute('aria-hidden', 'true');
+    freshCanvas.width = displaySize;
+    freshCanvas.height = displaySize;
+    canvas.replaceWith(freshCanvas);
+    canvas = freshCanvas;
+
+    ctx2d = canvas.getContext('2d');
+    offCanvas = document.createElement('canvas');
+    offCanvas.width = CPU_GRID_SIZE;
+    offCanvas.height = CPU_GRID_SIZE;
+    offCtx = offCanvas.getContext('2d');
+    imgData = offCtx ? offCtx.createImageData(CPU_GRID_SIZE, CPU_GRID_SIZE) : null;
+    session = createLatteSession({ useCpuFluid: true, gridSize: CPU_GRID_SIZE });
+  }
+
+  glRenderer = createLatteGlRenderer(canvas, {
+    onContextLost: () => {
+      if (ac.signal.aborted) return;
+      setupCpuFallback();
+      renderFrame();
+    },
+  });
+
+  if (glRenderer) {
+    session = createLatteSession({ useCpuFluid: false });
+  } else {
+    setupCpuFallback();
+  }
+
   let activePointer = null;
   let pointerHolding = false;
   let autoHolding = false;
   let finished = false;
+  let coastTime = 0;
+  let accum = 0;
   let raf = 0;
   let lastTickT = 0;
-  let lastMoveT = 0;
   let timer = 0;
 
   const setHint = (text) => {
@@ -208,7 +194,12 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     const isHigh = mode === 'high';
     pourBtn.classList.toggle('is-high', isHigh);
     pourBtn.setAttribute('aria-pressed', String(isHigh));
-    pourBtn.textContent = isHigh ? '⬆️ Високий влив' : '⬇️ Низький влив';
+    pourBtn.setAttribute('aria-label', isHigh ? 'Висота вливу: високий' : 'Висота вливу: низький');
+    pourBtn.textContent = isHigh ? '⬆️ Високий' : '⬇️ Низький';
+  }
+
+  function paintDoneButton(hasPoured) {
+    doneBtn.classList.toggle('is-ready', Boolean(hasPoured));
   }
 
   function startSound() {
@@ -236,61 +227,45 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     };
   }
 
-  function drawFrame() {
-    if (!ctx) return;
+  function renderFrame() {
     const snap = session.snapshot();
-    const polys = session.getPolys();
     const nozzle = session.getNozzle();
+    const drawNozzle = finished ? { ...nozzle, active: false } : nozzle;
 
-    ctx.save();
-    ctx.setTransform(displaySize / VIEW_SIZE, 0, 0, displaySize / VIEW_SIZE, 0, 0);
-    ctx.clearRect(0, 0, VIEW_SIZE, VIEW_SIZE);
-
-    ctx.beginPath();
-    ctx.arc(CUP.cx, CUP.cy, CUP.r, 0, Math.PI * 2);
-    ctx.clip();
-
-    // 1. Насичена еспресо-крема (м’яко світлішає під час високого вливу)
-    drawCrema(ctx, snap.fusion);
-
-    // 2. Векторно-чіткі мармурові шари мікропінки
-    if (polys.length > 0) {
-      ctx.save();
-      ctx.shadowColor = 'rgba(182, 132, 84, 0.5)';
-      ctx.shadowBlur = 4.5;
-      ctx.fillStyle = '#fbf5ea';
-      for (let i = 0; i < polys.length; i++) {
-        traceSmoothClosedPoly(ctx, polys[i].pts);
-        ctx.fill();
-      }
-      ctx.restore();
+    if (glRenderer) {
+      glRenderer.render(drawNozzle, snap.pourMode);
+      return;
     }
 
-    // 3. Делікатна точка струменя під пальцем (тільки під час лиття)
-    if (nozzle.active && !finished) {
-      ctx.save();
+    const grid = session.getGrid();
+    if (!ctx2d || !offCtx || !imgData || !grid) return;
+
+    grid.renderToImageData(imgData);
+    offCtx.putImageData(imgData, 0, 0);
+
+    ctx2d.save();
+    ctx2d.setTransform(displaySize / VIEW_SIZE, 0, 0, displaySize / VIEW_SIZE, 0, 0);
+    ctx2d.clearRect(0, 0, VIEW_SIZE, VIEW_SIZE);
+    ctx2d.imageSmoothingEnabled = true;
+    ctx2d.imageSmoothingQuality = 'high';
+    const cupSize = (CUP.r * 2) / 0.972;
+    ctx2d.drawImage(offCanvas, CUP.cx - cupSize / 2, CUP.cy - cupSize / 2, cupSize, cupSize);
+
+    if (drawNozzle.active) {
       if (snap.pourMode === 'high') {
-        ctx.strokeStyle = 'rgba(68, 36, 18, 0.45)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(nozzle.x, nozzle.y, 4.5, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx2d.strokeStyle = 'rgba(68, 36, 18, 0.45)';
+        ctx2d.lineWidth = 1.4;
+        ctx2d.beginPath();
+        ctx2d.arc(drawNozzle.x, drawNozzle.y, 2.4, 0, Math.PI * 2);
+        ctx2d.stroke();
       } else {
-        ctx.fillStyle = 'rgba(255, 250, 240, 0.68)';
-        ctx.beginPath();
-        ctx.arc(nozzle.x, nozzle.y, 3.6, 0, Math.PI * 2);
-        ctx.fill();
+        ctx2d.fillStyle = 'rgba(255, 250, 240, 0.68)';
+        ctx2d.beginPath();
+        ctx2d.arc(drawNozzle.x, drawNozzle.y, 2.0, 0, Math.PI * 2);
+        ctx2d.fill();
       }
-      ctx.restore();
     }
-
-    // 4. Глибина бортика й відблиск поверхні
-    drawDepthOverlay(ctx);
-    ctx.restore();
-  }
-
-  function updateRing(snap) {
-    ui.ring.setAttribute('stroke-dashoffset', (RING_CIRC * (1 - snap.fill)).toFixed(2));
+    ctx2d.restore();
   }
 
   function stopRaf() {
@@ -299,10 +274,11 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
       raf = 0;
     }
     lastTickT = 0;
+    accum = 0;
   }
 
   function needsRaf() {
-    return !finished && !document.hidden && !stage.hidden && (pointerHolding || autoHolding);
+    return !document.hidden && !stage.hidden && (pointerHolding || autoHolding || coastTime > 0);
   }
 
   function scheduleRaf() {
@@ -318,18 +294,18 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     pointerHolding = false;
     autoHolding = false;
     activePointer = null;
-    stopRaf();
     session.endPour();
     stopSound();
 
     const outcome = session.outcome();
     const message = LATTE_MESSAGES[outcome];
 
-    pourBtn.hidden = true;
-    ui.ring.setAttribute('stroke-dashoffset', '0');
-    drawFrame();
+    controls.hidden = true;
     setHint(message);
     vibrate(HAPTICS[outcome] ?? HAPTICS.perfect);
+    coastTime = COAST_SECONDS;
+    renderFrame();
+    scheduleRaf();
     timer = setTimeout(() => onFinish({ outcome, message }), FINISH_DELAY_MS);
   }
 
@@ -337,32 +313,52 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     raf = 0;
     if (!needsRaf()) {
       lastTickT = 0;
+      accum = 0;
       return;
     }
-    const dt = Math.min(0.05, Math.max(0, (t - lastTickT) / 1000));
-    lastTickT = t;
 
-    if (autoHolding) {
-      const snap = session.advanceAuto(dt);
-      paintPourButton(snap.pourMode);
-      updateRing(snap);
-      updateSound(snap.lastSpeed, snap.fill, snap.pourMode);
-      drawFrame();
-      if (snap.complete) {
-        finish();
-        return;
-      }
-    } else if (pointerHolding && t - lastMoveT >= HOLD_IDLE_MS) {
-      const snap = session.holdPour(dt);
-      updateRing(snap);
-      updateSound(snap.lastSpeed, snap.fill, snap.pourMode);
-      drawFrame();
-      if (snap.complete) {
-        finish();
-        return;
+    const frameDt = Math.min(0.05, Math.max(0, (t - lastTickT) / 1000));
+    lastTickT = t;
+    accum += frameDt;
+
+    let steps = 0;
+
+    while (accum >= FIXED_DT && steps < MAX_SUBSTEPS) {
+      accum -= FIXED_DT;
+      steps++;
+
+      if (autoHolding && !finished) {
+        const res = session.advanceAuto(FIXED_DT);
+        glRenderer?.step(FIXED_DT, res.impulse);
+        const snap = res.snapshot;
+        coastTime = COAST_SECONDS;
+        paintPourButton(snap.pourMode);
+        paintDoneButton(snap.hasPoured);
+        updateSound(snap.lastSpeed, snap.fill, snap.pourMode);
+        if (snap.autoComplete) {
+          finish();
+          break;
+        }
+      } else if (pointerHolding && !finished) {
+        const res = session.step(FIXED_DT);
+        glRenderer?.step(FIXED_DT, res.impulse);
+        const snap = res.snapshot;
+        coastTime = COAST_SECONDS;
+        paintDoneButton(snap.hasPoured);
+        updateSound(snap.lastSpeed, snap.fill, snap.pourMode);
+      } else if (coastTime > 0) {
+        // Інерційне дотікання рідини після того, як палець відпущено
+        coastTime = Math.max(0, coastTime - FIXED_DT);
+        const res = session.step(FIXED_DT);
+        glRenderer?.step(FIXED_DT, res.impulse);
       }
     }
 
+    if (steps === MAX_SUBSTEPS && accum >= FIXED_DT) {
+      accum = FIXED_DT * 0.5;
+    }
+
+    renderFrame();
     if (needsRaf()) raf = requestAnimationFrame(tick);
   }
 
@@ -380,16 +376,18 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     if (!pointerHolding && !autoHolding) return;
     pointerHolding = false;
     autoHolding = false;
-    const { finishAfterPull } = session.endPour();
+    session.endPour();
     stopSound();
-    drawFrame();
-    if (finishAfterPull) finish();
+    coastTime = COAST_SECONDS;
+    renderFrame();
+    scheduleRaf();
   }
 
   function abort() {
     clearTimeout(timer);
     timer = 0;
     stopRaf();
+    coastTime = 0;
     pointerHolding = false;
     autoHolding = false;
     activePointer = null;
@@ -401,16 +399,25 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     abort();
     finished = false;
     const snap = session.reset();
-    pourBtn.hidden = false;
+    glRenderer?.reset();
+    controls.hidden = false;
     paintPourButton(snap.pourMode);
-    updateRing(snap);
+    paintDoneButton(snap.hasPoured);
     setHint(LATTE_TEXT.idle);
-    drawFrame();
+    renderFrame();
+  }
+
+  function resetCup() {
+    if (finished) return;
+    vibrate(HAPTICS.toggle);
+    reset();
   }
 
   function destroy() {
     abort();
     ac.abort();
+    glRenderer?.destroy();
+    glRenderer = null;
     stage.replaceChildren();
   }
 
@@ -420,11 +427,13 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     stopInteraction();
   }
 
-  // ---- Перемикач низький/високий влив (ізолюємо від малювання) ----
+  // ---- Кнопки керування (ізолюємо від малювання на чашці) ----
   for (const ev of ['pointerdown', 'pointerup', 'click', 'keydown']) {
-    pourBtn.addEventListener(ev, (e) => e.stopPropagation(), { signal });
+    controls.addEventListener(ev, (e) => e.stopPropagation(), { signal });
   }
   pourBtn.addEventListener('click', togglePourMode, { signal });
+  resetBtn.addEventListener('click', resetCup, { signal });
+  doneBtn.addEventListener('click', finish, { signal });
 
   // ---- Вказівник / дотик ----
   wrap.addEventListener(
@@ -441,18 +450,13 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
       const { x, y } = toSvgCoords(e);
       if (session.startPour(x, y)) {
         pointerHolding = true;
-        lastMoveT = performance.now();
+        coastTime = COAST_SECONDS;
         const snap = session.snapshot();
         setHint(snap.pourMode === 'high' ? LATTE_TEXT.pouringHigh : LATTE_TEXT.pouringLow);
         startSound();
         updateSound(snap.lastSpeed, snap.fill, snap.pourMode);
         vibrate(HAPTICS.start);
-        updateRing(snap);
-        drawFrame();
-        if (snap.complete) {
-          finish();
-          return;
-        }
+        renderFrame();
         scheduleRaf();
       }
     },
@@ -463,28 +467,19 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
     'pointermove',
     (e) => {
       if (finished || activePointer === null || e.pointerId !== activePointer) return;
-      const now = performance.now();
       const { x, y } = toSvgCoords(e);
       if (!pointerHolding) {
         if (session.startPour(x, y)) {
           pointerHolding = true;
-          lastMoveT = now;
+          coastTime = COAST_SECONDS;
           startSound();
           vibrate(HAPTICS.start);
+          scheduleRaf();
         } else {
           return;
         }
       }
-      const dt = Math.max(0.008, Math.min(0.05, (now - lastMoveT) / 1000));
-      lastMoveT = now;
-      const snap = session.movePour(x, y, dt);
-      updateRing(snap);
-      updateSound(snap.lastSpeed, snap.fill, snap.pourMode);
-      drawFrame();
-      if (snap.complete) {
-        finish();
-        return;
-      }
+      session.setTarget(x, y);
       scheduleRaf();
     },
     { signal },
@@ -512,6 +507,7 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
         e.preventDefault();
         if (autoHolding) return;
         autoHolding = true;
+        coastTime = COAST_SECONDS;
         setHint(LATTE_TEXT.pouringLow);
         startSound();
         vibrate(HAPTICS.start);
@@ -542,6 +538,6 @@ export function createLatteGame({ stage, hint, audio, onFinish }) {
   );
   window.addEventListener('pagehide', () => release(), { signal });
 
-  drawFrame();
+  renderFrame();
   return { reset, abort, destroy };
 }
