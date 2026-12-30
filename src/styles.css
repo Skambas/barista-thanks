@@ -273,7 +273,7 @@ button:disabled:active {
   transform: scaleX(1);
 }
 
-/* Латте-арт (Canvas з фізикою рідини + SVG-рамка) */
+/* Лате-арт (Canvas з фізикою рідини + SVG-рамка) */
 #latte-stage {
   width: min(380px, 92vw, 56dvh);
 }

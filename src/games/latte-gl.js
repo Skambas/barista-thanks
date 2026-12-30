@@ -526,7 +526,7 @@ function createDoubleFbo(gl, width, height, fmt) {
 }
 
 /**
- * Створює GPU-прискорений WebGL2/WebGL1 солвер Нав'є–Стокса для латте-арту.
+ * Створює GPU-прискорений WebGL2/WebGL1 солвер Нав'є–Стокса для лате-арту.
  * Повертає `null`, якщо контекст або half-float FBO недоступні (тоді використовується CPU fallback).
  */
 export function createLatteGlRenderer(canvas, { onContextLost } = {}) {

@@ -253,7 +253,7 @@ const MODE_KEY = 'game-mode';
 const VALID_MODES = new Set(['pour', 'latte', 'pressure', 'grind']);
 const MODE_META = {
   pour: { title: 'Налий собі кави', replay: 'Налити ще раз' },
-  latte: { title: 'Намалюй латте-арт', replay: 'Намалювати ще раз' },
+  latte: { title: 'Намалюй лате-арт', replay: 'Намалювати ще раз' },
   pressure: { title: 'Спіймай 9 бар', replay: 'Спіймати ще раз' },
   grind: { title: 'Змели кавові зерна', replay: 'Змолоти ще раз' },
 };
@@ -277,7 +277,7 @@ const modeButtons = {
 
 const STORY_STAMPS = {
   pour: 'Ідеальна порція ☕',
-  latte: 'Ідеальний латте-арт 🤍',
+  latte: 'Ідеальний лате-арт 🤍',
   pressure: 'Ідеальні 9 бар 🎯',
   grind: 'Свіжий помел 🫘',
 };
