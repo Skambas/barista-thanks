@@ -10,7 +10,6 @@ data
 *.log
 test
 scripts
-PLAN.md
 README.md
 Dockerfile
 docker-compose*.yml
