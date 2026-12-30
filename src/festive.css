@@ -1,0 +1,113 @@
+/* ---------- Новорічний настрій (сніг і гірлянда) ---------- */
+.festive-snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 0.3s ease;
+}
+
+.festive-garland {
+  position: fixed;
+  top: env(safe-area-inset-top, 0px);
+  left: 0;
+  width: 100%;
+  height: clamp(52px, 10vw, 84px);
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.9;
+  transition: opacity 0.3s ease;
+}
+
+.festive-bauble {
+  transform-box: fill-box;
+  transform-origin: 50% 0%;
+  animation: bauble-sway 5.2s ease-in-out infinite;
+}
+.festive-bauble--1 {
+  animation-duration: 5.4s;
+  animation-delay: -0.6s;
+}
+.festive-bauble--2 {
+  animation-duration: 4.9s;
+  animation-delay: -2.1s;
+}
+.festive-bauble--3 {
+  animation-duration: 5.8s;
+  animation-delay: -1.3s;
+}
+.festive-bauble--4 {
+  animation-duration: 5.1s;
+  animation-delay: -3.4s;
+}
+
+@keyframes bauble-sway {
+  0%,
+  100% {
+    transform: rotate(-2.5deg);
+  }
+  50% {
+    transform: rotate(2.5deg);
+  }
+}
+
+.festive-light {
+  animation: fairy-twinkle 3.4s ease-in-out infinite;
+}
+.festive-light--1 {
+  animation-duration: 3.1s;
+  animation-delay: -0.4s;
+}
+.festive-light--2 {
+  animation-duration: 3.7s;
+  animation-delay: -1.8s;
+}
+.festive-light--3 {
+  animation-duration: 2.9s;
+  animation-delay: -0.9s;
+}
+.festive-light--4 {
+  animation-duration: 3.9s;
+  animation-delay: -2.5s;
+}
+.festive-light--5 {
+  animation-duration: 3.2s;
+  animation-delay: -1.2s;
+}
+.festive-light--6 {
+  animation-duration: 3.6s;
+  animation-delay: -2.9s;
+}
+.festive-light--7 {
+  animation-duration: 3s;
+  animation-delay: -0.7s;
+}
+
+@keyframes fairy-twinkle {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 520px) {
+  .festive-garland {
+    height: 42px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .festive-bauble,
+  .festive-light {
+    animation: none;
+  }
+  .festive-snow,
+  .festive-garland {
+    transition: none;
+  }
+}

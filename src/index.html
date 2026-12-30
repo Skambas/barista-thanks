@@ -21,8 +21,52 @@
       <section id="game" aria-labelledby="game-title">
         <h1 class="title" id="game-title">Налий собі кави</h1>
 
+        <div class="mode-switch" role="tablist" aria-label="Вибір міні-гри">
+          <button
+            class="mode-btn is-active"
+            id="mode-pour"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-mode="pour"
+          >
+            ☕ Налити
+          </button>
+          <button
+            class="mode-btn"
+            id="mode-latte"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-mode="latte"
+          >
+            🤍 Латте
+          </button>
+          <button
+            class="mode-btn"
+            id="mode-pressure"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-mode="pressure"
+          >
+            🎯 9 бар
+          </button>
+          <button
+            class="mode-btn"
+            id="mode-grind"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-mode="grind"
+          >
+            🫘 Помел
+          </button>
+        </div>
+
         <div
           id="stage"
+          class="stage"
           tabindex="0"
           role="button"
           aria-label="Потримай, щоб налити каву. З клавіатури: утримуй пробіл або Enter"
@@ -79,6 +123,33 @@
           </svg>
         </div>
 
+        <div
+          id="latte-stage"
+          class="stage"
+          hidden
+          tabindex="0"
+          role="button"
+          aria-label="Поводь пальцем по чашці, щоб намалювати латте-арт. З клавіатури: утримуй пробіл або Enter"
+        ></div>
+
+        <div
+          id="pressure-stage"
+          class="stage"
+          hidden
+          tabindex="0"
+          role="button"
+          aria-label="Тапни по манометру, коли стрілка біля 9 бар. З клавіатури: пробіл або Enter"
+        ></div>
+
+        <div
+          id="grind-stage"
+          class="stage"
+          hidden
+          tabindex="0"
+          role="button"
+          aria-label="Тапай по кавомолці, щоб намолоти каву. З клавіатури: пробіл або Enter"
+        ></div>
+
         <p class="hint" id="hint" aria-live="polite">Потримай склянку, щоб налити каву</p>
 
         <div class="game-links">
@@ -104,11 +175,38 @@
         <p class="caption" id="caption"></p>
 
         <div class="note-wrap" id="note-wrap">
+          <div class="confetti" id="confetti" aria-hidden="true">
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+            <span class="confetti-piece"></span>
+          </div>
           <div class="note" id="note" aria-live="polite">
             <p class="phrase" id="phrase"></p>
-            <p class="sign" id="sign"></p>
+            <div class="note-foot">
+              <button
+                class="like-btn"
+                id="like"
+                type="button"
+                aria-pressed="false"
+                aria-label="Подобається ця записка"
+              >
+                🤍
+              </button>
+              <p class="sign" id="sign"></p>
+            </div>
           </div>
         </div>
+
+        <p class="collection" id="collection" aria-live="polite" hidden></p>
 
         <div class="actions">
           <a

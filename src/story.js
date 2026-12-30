@@ -6,7 +6,6 @@ export const STORY_H = 1920;
 
 const FONT_TIMEOUT_MS = 3000;
 const CAPTION = 'Записка від баристи';
-const OLIVE = '#9fa26b'; // колір логотипа
 
 // Instagram перекриває ~250 px зверху і знизу: усе важливе лишається між y=250 і y=1670
 const LAYOUT_BRAND = { captionY: 520, noteTop: 600, noteBottom: 1440 };
@@ -37,13 +36,14 @@ const serif = (size) => `italic 400 ${size}px "Lora", ${EMOJI}, Georgia, serif`;
 const timeout = (ms) => new Promise((resolve) => setTimeout(() => resolve(null), ms));
 
 /** Чекаємо шрифти ДО малювання, інакше canvas візьме fallback. Таймаут, щоб не зависнути. */
-async function loadFonts({ phrase, signature, cafeName, cafeInstagram }) {
+async function loadFonts({ phrase, signature, cafeName, cafeInstagram, stamp }) {
   if (!document.fonts?.load) return;
   const jobs = [
     document.fonts.load('500 64px Caveat', phrase + CAPTION),
     document.fonts.load('italic 400 40px Lora', signature + cafeInstagram),
   ];
   if (cafeName) jobs.push(document.fonts.load('700 64px Caveat', cafeName));
+  if (stamp) jobs.push(document.fonts.load('700 40px Caveat', stamp));
   await Promise.race([Promise.allSettled(jobs), timeout(FONT_TIMEOUT_MS)]);
 }
 
@@ -150,7 +150,37 @@ function drawTape(ctx, noteH) {
   ctx.restore();
 }
 
-function drawNote(ctx, { phrase, rare, signature, rng, layout }) {
+/** Невеликий похилий штамп результату міні-гри у вільному правому верхньому куті листочка. */
+function drawStamp(ctx, stamp, w, noteH) {
+  if (!stamp) return;
+  ctx.save();
+  ctx.translate(w / 2 - 156, -noteH / 2 + 78);
+  ctx.rotate((7 * Math.PI) / 180);
+
+  let size = 34;
+  ctx.font = hand(700, size);
+  while (size > 24 && ctx.measureText(stamp).width > 220) {
+    size -= 2;
+    ctx.font = hand(700, size);
+  }
+  const padX = 20;
+  const boxW = Math.min(264, ctx.measureText(stamp).width + padX * 2);
+  const boxH = 54;
+
+  ctx.strokeStyle = 'rgba(122, 68, 38, 0.56)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(-boxW / 2 + 6, -boxH / 2 + 6, boxW - 12, boxH - 12);
+
+  ctx.fillStyle = 'rgba(122, 68, 38, 0.68)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(stamp, 0, 1);
+  ctx.restore();
+}
+
+function drawNote(ctx, { phrase, rare, signature, stamp = '', rng, layout }) {
   const w = NOTE.width;
   const textW = w - NOTE.padX * 2;
   const maxH = layout.noteBottom - layout.noteTop;
@@ -209,6 +239,7 @@ function drawNote(ctx, { phrase, rare, signature, rng, layout }) {
 
   // відбиток від чашки в нижньому лівому куті
   drawRing(ctx, -w / 2 + 110, noteH / 2 - 70, 62, 'rgba(110, 72, 40, .14)');
+  drawStamp(ctx, stamp, w, noteH);
 
   // текст подяки (блок по центру вільної області)
   const availH = noteH - NOTE.padTop - NOTE.padBottom - NOTE.gap - NOTE.signH;
@@ -278,11 +309,12 @@ export async function renderStory({
   signature = '',
   cafeName = '',
   cafeInstagram = '',
+  stamp = '',
   rng = Math.random,
 }) {
   const hasBrand = Boolean(cafeName || cafeInstagram);
   const [, logo] = await Promise.all([
-    loadFonts({ phrase, signature, cafeName, cafeInstagram }),
+    loadFonts({ phrase, signature, cafeName, cafeInstagram, stamp }),
     hasBrand ? loadLogo() : null,
   ]);
   const layout = logo ? LAYOUT_BRAND : LAYOUT_PLAIN;
@@ -295,7 +327,7 @@ export async function renderStory({
   drawBackground(ctx);
   if (logo) drawBadge(ctx, logo);
   drawCaption(ctx, layout.captionY);
-  drawNote(ctx, { phrase, rare, signature, rng, layout });
+  drawNote(ctx, { phrase, rare, signature, stamp, rng, layout });
   if (hasBrand) drawFooter(ctx, { cafeName, cafeInstagram });
   return toBlob(canvas);
 }

@@ -32,6 +32,24 @@ describe('normalizePhrases', () => {
     expect(normalizePhrases(null)).toEqual([]);
     expect(normalizePhrases({})).toEqual([]);
   });
+  it('зберігає додатний цілий id і відкидає невалідний або відсутній', () => {
+    const out = normalizePhrases([
+      { id: 7, text: 'З id', rare: false },
+      { id: 0, text: 'Нуль', rare: false },
+      { id: -3, text: 'Мінус', rare: false },
+      { id: 1.5, text: 'Дріб', rare: false },
+      { id: '7', text: 'Рядок', rare: false },
+      { text: 'Без id', rare: true },
+    ]);
+    expect(out).toEqual([
+      { id: 7, text: 'З id', rare: false },
+      { text: 'Нуль', rare: false },
+      { text: 'Мінус', rare: false },
+      { text: 'Дріб', rare: false },
+      { text: 'Рядок', rare: false },
+      { text: 'Без id', rare: true },
+    ]);
+  });
 });
 
 describe('sizeClass', () => {
@@ -75,5 +93,22 @@ describe('createPicker', () => {
 
   it('порожній список: null', () => {
     expect(createPicker([]).next()).toBeNull();
+  });
+
+  it('показує закріплену фразу дня першою один раз, якщо її ще немає в seen', () => {
+    const list = [
+      { id: 1, text: 'a', rare: false },
+      { id: 2, text: 'b', rare: false, pinned: true },
+      { id: 3, text: 'c', rare: false },
+    ];
+    expect(normalizePhrases(list)[1]).toEqual({ id: 2, text: 'b', rare: false, pinned: true });
+    expect(normalizePhrases(list)[0]).toEqual({ id: 1, text: 'a', rare: false });
+
+    const p = createPicker(list, { rng: () => 0 });
+    expect(p.next().text).toBe('b');
+    expect(p.next().text).not.toBe('b');
+
+    const pSeen = createPicker(list, { seen: ['b', 'a'] });
+    expect(pSeen.next().text).toBe('c');
   });
 });

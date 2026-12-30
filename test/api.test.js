@@ -26,6 +26,7 @@ async function makeApp(overrides = {}) {
   store.add('Перша фраза');
   const app = await buildApp({ store, config: { ...baseConfig, ...overrides } });
   cleanup.push(() => app.close());
+  app.testStore = store;
   return app;
 }
 
@@ -101,5 +102,84 @@ describe('API', () => {
 
     const missing = await app.inject({ url: '/nope' });
     expect(missing.statusCode).toBe(404);
+  });
+
+  it('POST /api/event записує валідні події і повертає 204', async () => {
+    const app = await makeApp();
+    const res1 = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      headers: { 'sec-fetch-site': 'same-origin' },
+      payload: { type: 'visit' },
+    });
+    expect(res1.statusCode).toBe(204);
+    expect(res1.headers['cache-control']).toBe('no-store');
+
+    const res2 = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      payload: { type: 'note_shown', phraseId: 1 },
+    });
+    expect(res2.statusCode).toBe(204);
+
+    const res3 = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      payload: { type: 'note_like', phraseId: 1 },
+    });
+    expect(res3.statusCode).toBe(204);
+
+    const summary = app.testStore.getStatsSummary();
+    expect(summary.today.visits).toBe(1);
+    expect(summary.today.noteShown).toBe(1);
+    expect(summary.today.likes).toBe(1);
+    expect(app.testStore.topPhrases()).toEqual([
+      { id: 1, text: 'Перша фраза', rare: false, active: true, shownCount: 1, likesCount: 1 },
+    ]);
+  });
+
+  it('POST /api/event відхиляє невалідні події, чужі origin/sec-fetch-site та великі тіла', async () => {
+    const app = await makeApp();
+
+    const badType = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      payload: { type: 'hack' },
+    });
+    expect(badType.statusCode).toBe(400);
+    expect(badType.json()).toEqual({ error: 'invalid_event' });
+
+    const extraKey = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      payload: { type: 'visit', userId: '123' },
+    });
+    expect(extraKey.statusCode).toBe(400);
+
+    const crossSite = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      headers: { 'sec-fetch-site': 'cross-site' },
+      payload: { type: 'visit' },
+    });
+    expect(crossSite.statusCode).toBe(403);
+    expect(crossSite.json()).toEqual({ error: 'forbidden' });
+
+    const badOrigin = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      headers: { origin: 'https://evil.example', host: 'cafe.example' },
+      payload: { type: 'visit' },
+    });
+    expect(badOrigin.statusCode).toBe(403);
+    expect(badOrigin.json()).toEqual({ error: 'forbidden' });
+
+    const tooBig = await app.inject({
+      method: 'POST',
+      url: '/api/event',
+      headers: { 'content-type': 'application/json' },
+      payload: JSON.stringify({ type: 'visit', pad: 'x'.repeat(600) }),
+    });
+    expect(tooBig.statusCode).toBe(413);
   });
 });

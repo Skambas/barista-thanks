@@ -5,6 +5,7 @@ import Fastify, { LogController } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { renderIndex } from './html.js';
+import { validateEvent } from './events.js';
 
 const CSP = [
   "default-src 'self'",
@@ -49,6 +50,35 @@ export async function buildApp({ store, config, logger = false }) {
       reply.header('Cache-Control', 'public, max-age=60').header('ETag', etag);
       if (req.headers['if-none-match'] === etag) return reply.code(304).send();
       return reply.type('application/json; charset=utf-8').send(body);
+    },
+  );
+
+  app.post(
+    '/api/event',
+    {
+      bodyLimit: 512,
+      config: { rateLimit: { max: 60, timeWindow: '1 minute' } },
+    },
+    async (req, reply) => {
+      const fetchSite = req.headers['sec-fetch-site'];
+      if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+        return reply.code(403).send({ error: 'forbidden' });
+      }
+      const origin = req.headers.origin;
+      const host = req.headers.host;
+      if (origin && host) {
+        let originHost;
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          return reply.code(403).send({ error: 'forbidden' });
+        }
+        if (originHost !== host) return reply.code(403).send({ error: 'forbidden' });
+      }
+      const v = validateEvent(req.body);
+      if (!v.ok) return reply.code(400).send({ error: 'invalid_event' });
+      store.recordEvent(v.type, { phraseId: v.phraseId });
+      return reply.header('Cache-Control', 'no-store').code(204).send();
     },
   );
 

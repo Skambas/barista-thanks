@@ -11,7 +11,7 @@ export function shuffle(items, rng = Math.random) {
   return a;
 }
 
-/** Приймає масив рядків або {text, rare}; повертає [{text, rare}] без порожніх. */
+/** Приймає масив рядків або {id?, text, rare}; повертає [{id?, text, rare}] без порожніх. */
 export function normalizePhrases(input) {
   if (!Array.isArray(input)) return [];
   const out = [];
@@ -20,7 +20,10 @@ export function normalizePhrases(input) {
     if (typeof raw !== 'string') continue;
     const text = raw.replace(/\s+/g, ' ').trim();
     if (!text) continue;
-    out.push({ text, rare: typeof item === 'object' && item.rare === true });
+    const entry = { text, rare: typeof item === 'object' && item.rare === true };
+    if (typeof item === 'object' && Number.isInteger(item.id) && item.id > 0) entry.id = item.id;
+    if (typeof item === 'object' && item.pinned === true) entry.pinned = true;
+    out.push(entry);
   }
   return out;
 }
@@ -60,12 +63,19 @@ function createBag(items, rng, seen) {
       return item;
     },
     seen: () => [...used],
+    markSeen(text) {
+      if (items.some((i) => i.text === text)) {
+        used.add(text);
+        last = text;
+      }
+    },
   };
 }
 
 /**
  * "Мішок": фрази показуються по колу в перемішаному порядку без повторів.
  * Золоті (rare) випадають із шансом rareChance, у власному мішку.
+ * Закріплена фраза дня (pinned) показується найпершою один раз, якщо ще не в `seen`.
  * `seen` дозволяє відновити стан (наприклад, із sessionStorage).
  */
 export function createPicker(phrases, { rng = Math.random, rareChance = RARE_CHANCE, seen = [] } = {}) {
@@ -80,9 +90,17 @@ export function createPicker(phrases, { rng = Math.random, rareChance = RARE_CHA
     rng,
     seen,
   );
+  const seenSet = new Set(seen);
+  let pinnedFirst = list.find((p) => p.pinned === true && !seenSet.has(p.text)) ?? null;
 
   return {
     next() {
+      if (pinnedFirst) {
+        const item = pinnedFirst;
+        pinnedFirst = null;
+        (item.rare ? rare : normal).markSeen(item.text);
+        return item;
+      }
       const wantRare = rare.size > 0 && (normal.size === 0 || rng() < rareChance);
       return (wantRare ? rare : normal).next();
     },
